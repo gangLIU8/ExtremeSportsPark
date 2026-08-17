@@ -1,0 +1,598 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>铲屎官改稿 - 黑洞控制台</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { 
+            overflow: hidden; 
+            background: #000;
+            font-family: 'Courier New', monospace;
+        }
+        canvas { display: block; }
+        
+        #overlay {
+            position: fixed;
+            top: 0; left: 0; width: 100%; height: 100%;
+            pointer-events: none;
+            background: radial-gradient(ellipse at center, transparent 40%, rgba(0,0,0,0.4) 100%);
+        }
+        
+        /* --- 控制台样式 --- */
+        #console {
+            position: fixed;
+            top: 50%; left: 20px;
+            transform: translateY(-50%);
+            background: rgba(0, 0, 0, 0.7);
+            border: 1px solid rgba(255, 100, 50, 0.3);
+            border-radius: 8px;
+            padding: 20px;
+            width: 240px;
+            color: rgba(255, 200, 150, 0.9);
+            font-size: 12px;
+            backdrop-filter: blur(10px);
+            z-index: 100;
+            box-shadow: 0 0 20px rgba(255, 100, 50, 0.1);
+        }
+        
+        .console-header {
+            font-size: 14px; font-weight: bold; letter-spacing: 2px;
+            margin-bottom: 20px; text-align: center; color: #ffaa66;
+            border-bottom: 1px solid rgba(255, 100, 50, 0.3);
+            padding-bottom: 10px; text-transform: uppercase;
+            display: flex; justify-content: space-between; align-items: center;
+        }
+        .console-header .fold-btn {
+            background: none; border: 1px solid rgba(255,100,50,0.4); color: #ffaa66;
+            cursor: pointer; font-size: 16px; padding: 0 8px; border-radius: 4px;
+            font-family: inherit; line-height: 1.4;
+        }
+        .console-header .fold-btn:hover { background: rgba(255,100,50,0.2); }
+        #console.collapsed { width: 50px; overflow: hidden; padding: 20px 15px; cursor: pointer; }
+        #console.collapsed .console-header span { display: none; }
+        #console.collapsed .console-header .fold-btn { margin: 0 auto; }
+        #console.collapsed .control-group { display: none; }
+        #console.collapsed .console-header { border-bottom: none; margin-bottom: 0; }
+        
+        .control-group { margin-bottom: 18px; }
+        
+        .control-label {
+            display: flex; justify-content: space-between;
+            margin-bottom: 8px; color: rgba(255, 220, 200, 0.8);
+        }
+        
+        .control-value { color: #ffcc88; font-weight: bold; }
+        
+        input[type=range] {
+            -webkit-appearance: none; width: 100%; height: 4px;
+            background: rgba(255, 255, 255, 0.1); border-radius: 2px; outline: none;
+        }
+        
+        input[type=range]::-webkit-slider-thumb {
+            -webkit-appearance: none; width: 14px; height: 14px;
+            background: #ff8844; border-radius: 50%; cursor: pointer;
+            box-shadow: 0 0 10px #ff6600; transition: background 0.2s;
+        }
+        
+        input[type=range]::-webkit-slider-thumb:hover {
+            background: #ffaa55; transform: scale(1.2);
+        }
+        
+        .toggle-btn {
+            width: 100%; padding: 8px;
+            background: rgba(255, 100, 50, 0.1);
+            border: 1px solid rgba(255, 100, 50, 0.4);
+            color: #ffaa66; border-radius: 4px; cursor: pointer;
+            transition: all 0.3s; font-family: inherit; letter-spacing: 1px;
+        }
+        
+        .toggle-btn:hover { background: rgba(255, 100, 50, 0.2); }
+        
+        .toggle-btn.active {
+            background: rgba(255, 100, 50, 0.4);
+            color: #fff; border-color: #ff8844;
+            box-shadow: 0 0 15px rgba(255, 100, 50, 0.3);
+        }
+
+        /* --- 其他UI样式 --- */
+        #title {
+            position: fixed;
+            top: 50px; left: 50%;
+            transform: translateX(-50%);
+            color: rgba(255, 180, 120, 0.9);
+            font-size: clamp(24px, 5vw, 48px);
+            letter-spacing: 6px; font-weight: 300;
+            text-shadow: 0 0 60px rgba(255, 120, 50, 0.5);
+            font-family: 'PingFang SC', 'Microsoft YaHei', 'Courier New', monospace;
+            pointer-events: none;
+        }
+        
+        #info {
+            position: fixed;
+            bottom: 40px; left: 50%;
+            transform: translateX(-50%);
+            color: rgba(200, 220, 255, 0.6);
+            font-size: 12px; letter-spacing: 3px; text-transform: uppercase;
+            pointer-events: none;
+        }
+    </style>
+</head>
+<body>
+    <div id="overlay"></div>
+    
+    <div id="console">
+        <div class="console-header">
+            <span>Black Hole Console</span>
+            <button class="fold-btn" id="foldBtn">◀</button>
+        </div>
+        
+        <div class="control-group">
+            <div class="control-label">
+                <span>Bloom Intensity</span>
+                <span class="control-value" id="val-bloom">2.0</span>
+            </div>
+            <input type="range" id="ctrl-bloom" min="0" max="4" step="0.1" value="2.0">
+        </div>
+        
+        <div class="control-group">
+            <div class="control-label">
+                <span>Rotation Speed</span>
+                <span class="control-value" id="val-speed">1.0x</span>
+            </div>
+            <input type="range" id="ctrl-speed" min="0" max="3" step="0.1" value="1.0">
+        </div>
+        
+        <div class="control-group">
+            <div class="control-label">
+                <span>Mass (Scale)</span>
+                <span class="control-value" id="val-mass">1.0x</span>
+            </div>
+            <input type="range" id="ctrl-mass" min="0.5" max="2" step="0.1" value="1.0">
+        </div>
+        
+        <div class="control-group">
+            <button id="ctrl-jet" class="toggle-btn active">Toggle Jets</button>
+        </div>
+    </div>
+
+    <div id="title">铲屎官改稿</div>
+    <div id="info">Drag to orbit / Scroll to zoom</div>
+
+    <script type="importmap">
+    {
+        "imports": {
+            "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+            "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+        }
+    }
+    </script>
+
+    <script type="module">
+        import * as THREE from 'three';
+        import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+        import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+        import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+        import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+
+        // === 基础场景设置 ===
+        const scene = new THREE.Scene();
+        const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 2000);
+        
+        // 直接设置到最佳观测位置，移除入场动画
+        camera.position.set(0, 15, 40);
+
+        const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+        renderer.toneMapping = THREE.ACESFilmicToneMapping;
+        renderer.toneMappingExposure = 1.2;
+        document.body.appendChild(renderer.domElement);
+
+        // === 控制器设置 (已修复) ===
+        const controls = new OrbitControls(camera, renderer.domElement);
+        controls.enableDamping = true; // 拖拽惯性
+        controls.dampingFactor = 0.05;
+        
+        // 缩放限制
+        controls.minDistance = 15; // 最近距离
+        controls.maxDistance = 100; // 最远距离
+        
+        // 自动旋转
+        controls.autoRotate = true;
+        controls.autoRotateSpeed = 0.3;
+        
+        // 默认启用控制器 (这是关键)
+        controls.enabled = true;
+
+        // === 后处理 ===
+        const composer = new EffectComposer(renderer);
+        composer.addPass(new RenderPass(scene, camera));
+
+        const bloomPass = new UnrealBloomPass(
+            new THREE.Vector2(window.innerWidth, window.innerHeight),
+            1.5, 0.4, 0.85
+        );
+        bloomPass.threshold = 0.1;
+        bloomPass.strength = 2.0;
+        bloomPass.radius = 1.0;
+        composer.addPass(bloomPass);
+
+        // === 全局变量供控制台调节 ===
+        let globalSpeedMultiplier = 1.0;
+
+        // === 星云背景 ===
+        function createNebulaBackground() {
+            const geometry = new THREE.BufferGeometry();
+            const count = 15000;
+            const positions = new Float32Array(count * 3);
+            const colors = new Float32Array(count * 3);
+            const sizes = new Float32Array(count);
+            const randoms = new Float32Array(count);
+
+            const colorPalette = [
+                new THREE.Color(0x4488ff), new THREE.Color(0x88ccff),
+                new THREE.Color(0xff6633), new THREE.Color(0xffcc88),
+                new THREE.Color(0xffffff), new THREE.Color(0x2244aa),
+            ];
+
+            for (let i = 0; i < count; i++) {
+                const radius = 200 + Math.random() * 600;
+                const theta = Math.random() * Math.PI * 2;
+                const phi = Math.acos(2 * Math.random() - 1);
+
+                positions[i * 3] = radius * Math.sin(phi) * Math.cos(theta);
+                positions[i * 3 + 1] = radius * Math.sin(phi) * Math.sin(theta);
+                positions[i * 3 + 2] = radius * Math.cos(phi);
+
+                const color = colorPalette[Math.floor(Math.random() * colorPalette.length)];
+                colors[i * 3] = color.r; colors[i * 3 + 1] = color.g; colors[i * 3 + 2] = color.b;
+                sizes[i] = Math.random() * 3 + 0.5;
+                randoms[i] = Math.random();
+            }
+
+            geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+            geometry.setAttribute('aColor', new THREE.BufferAttribute(colors, 3));
+            geometry.setAttribute('aSize', new THREE.BufferAttribute(sizes, 1));
+            geometry.setAttribute('aRandom', new THREE.BufferAttribute(randoms, 1));
+
+            const material = new THREE.ShaderMaterial({
+                uniforms: { uTime: { value: 0 }, uPixelRatio: { value: renderer.getPixelRatio() } },
+                vertexShader: `
+                    attribute vec3 aColor; attribute float aSize; attribute float aRandom;
+                    varying vec3 vColor; uniform float uTime; uniform float uPixelRatio;
+                    void main() {
+                        vColor = aColor;
+                        vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
+                        float twinkle = sin(uTime * 3.0 + aRandom * 100.0) * 0.5 + 0.5;
+                        gl_PointSize = aSize * uPixelRatio * (200.0 / -mvPosition.z) * (0.5 + twinkle * 0.5);
+                        gl_Position = projectionMatrix * mvPosition;
+                    }
+                `,
+                fragmentShader: `
+                    varying vec3 vColor;
+                    void main() {
+                        float dist = length(gl_PointCoord - vec2(0.5));
+                        if (dist > 0.5) discard;
+                        gl_FragColor = vec4(vColor, (1.0 - smoothstep(0.0, 0.5, dist)) * 0.8);
+                    }
+                `,
+                transparent: true, blending: THREE.AdditiveBlending, depthWrite: false
+            });
+            return new THREE.Points(geometry, material);
+        }
+        const nebula = createNebulaBackground();
+        scene.add(nebula);
+
+        // === 黑洞核心 ===
+        const blackHoleGroup = new THREE.Group();
+        scene.add(blackHoleGroup);
+
+        const core = new THREE.Mesh(new THREE.SphereGeometry(4, 64, 64), new THREE.MeshBasicMaterial({ color: 0x000000 }));
+        blackHoleGroup.add(core);
+
+        const glowMaterial = new THREE.ShaderMaterial({
+            uniforms: { uTime: { value: 0 } },
+            vertexShader: `varying vec3 vNormal; varying vec3 vPosition; void main() { vNormal = normalize(normalMatrix * normal); vPosition = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+            fragmentShader: `
+                uniform float uTime;
+                varying vec3 vNormal; varying vec3 vPosition;
+                void main() {
+                    float intensity = pow(0.7 - dot(vNormal, vec3(0.0, 0.0, 1.0)), 3.0);
+                    float flow = sin(vPosition.x * 5.0 + vPosition.y * 5.0 + uTime * 2.0) * 0.15;
+                    vec3 color = mix(vec3(1.0, 0.4, 0.1), vec3(1.0, 0.8, 0.3), intensity + flow);
+                    gl_FragColor = vec4(color * (sin(uTime * 1.5) * 0.15 + 0.85), intensity * 0.9);
+                }
+            `,
+            transparent: true, blending: THREE.AdditiveBlending, side: THREE.BackSide
+        });
+        const glow = new THREE.Mesh(new THREE.SphereGeometry(4.5, 64, 64), glowMaterial);
+        blackHoleGroup.add(glow);
+
+        // === 吸积盘 ===
+        function createAccretionDisk() {
+            const geometry = new THREE.BufferGeometry();
+            const count = 25000;
+            const positions = new Float32Array(count * 3);
+            const colors = new Float32Array(count * 3);
+            const sizes = new Float32Array(count);
+            const angles = new Float32Array(count);
+            const radii = new Float32Array(count);
+
+            for (let i = 0; i < count; i++) {
+                const radius = 6 + Math.pow(Math.random(), 0.5) * 20;
+                const angle = Math.random() * Math.PI * 2;
+                const height = (Math.random() - 0.5) * 0.5 * (1 - (radius - 6) / 20);
+
+                positions[i * 3] = Math.cos(angle) * radius;
+                positions[i * 3 + 1] = height;
+                positions[i * 3 + 2] = Math.sin(angle) * radius;
+
+                angles[i] = angle; radii[i] = radius;
+
+                const t = (radius - 6) / 20;
+                if (t < 0.2) { colors[i * 3] = 1.0; colors[i * 3 + 1] = 0.95; colors[i * 3 + 2] = 0.8; }
+                else if (t < 0.5) { colors[i * 3] = 1.0; colors[i * 3 + 1] = 0.5 - t; colors[i * 3 + 2] = 0.1; }
+                else { colors[i * 3] = 0.8 - t * 0.5; colors[i * 3 + 1] = 0.2 - t * 0.1; colors[i * 3 + 2] = 0.05; }
+
+                sizes[i] = (1 - t * 0.7) * (Math.random() * 1.5 + 0.5);
+            }
+
+            geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+            geometry.setAttribute('aColor', new THREE.BufferAttribute(colors, 3));
+            geometry.setAttribute('aSize', new THREE.BufferAttribute(sizes, 1));
+            geometry.setAttribute('aAngle', new THREE.BufferAttribute(angles, 1));
+            geometry.setAttribute('aRadius', new THREE.BufferAttribute(radii, 1));
+
+            const material = new THREE.ShaderMaterial({
+                uniforms: {
+                    uTime: { value: 0 },
+                    uPixelRatio: { value: renderer.getPixelRatio() },
+                    uSpeedMult: { value: 1.0 }
+                },
+                vertexShader: `
+                    attribute vec3 aColor; attribute float aSize; attribute float aAngle; attribute float aRadius;
+                    varying vec3 vColor; varying float vAlpha;
+                    uniform float uTime; uniform float uPixelRatio; uniform float uSpeedMult;
+                    void main() {
+                        vColor = aColor;
+                        float speed = 3.0 * uSpeedMult / pow(aRadius - 4.0, 0.5);
+                        float newAngle = aAngle + uTime * speed;
+                        vec3 pos = vec3(cos(newAngle) * aRadius, position.y, sin(newAngle) * aRadius);
+                        pos.y += sin(newAngle * 3.0 + uTime) * 0.15 + sin(uTime * 2.0 - aRadius * 0.5) * 0.3 * (1.0 - (aRadius - 6.0) / 20.0);
+                        vec4 mvPosition = modelViewMatrix * vec4(pos, 1.0);
+                        float flicker = sin(uTime * 5.0 + aAngle * 10.0) * 0.2 + 0.8;
+                        gl_PointSize = aSize * uPixelRatio * (150.0 / -mvPosition.z) * flicker;
+                        vAlpha = 1.0 - smoothstep(6.0, 26.0, aRadius);
+                        gl_Position = projectionMatrix * mvPosition;
+                    }
+                `,
+                fragmentShader: `
+                    varying vec3 vColor; varying float vAlpha;
+                    void main() {
+                        float dist = length(gl_PointCoord - vec2(0.5));
+                        if (dist > 0.5) discard;
+                        gl_FragColor = vec4(vColor * 1.5, (1.0 - smoothstep(0.0, 0.5, dist)) * vAlpha);
+                    }
+                `,
+                transparent: true, blending: THREE.AdditiveBlending, depthWrite: false
+            });
+            return new THREE.Points(geometry, material);
+        }
+        const accretionDisk = createAccretionDisk();
+        scene.add(accretionDisk);
+
+        // === 火花层 ===
+        function createSparks() {
+            const geometry = new THREE.BufferGeometry();
+            const count = 500;
+            const positions = new Float32Array(count * 3);
+            const sizes = new Float32Array(count);
+            const randoms = new Float32Array(count * 3);
+            
+            for (let i = 0; i < count; i++) {
+                const radius = 6 + Math.random() * 12;
+                const angle = Math.random() * Math.PI * 2;
+                positions[i * 3] = Math.cos(angle) * radius;
+                positions[i * 3 + 1] = (Math.random() - 0.5) * 0.8;
+                positions[i * 3 + 2] = Math.sin(angle) * radius;
+                sizes[i] = Math.random() * 3 + 1;
+                randoms[i * 3] = radius; randoms[i * 3 + 1] = angle; randoms[i * 3 + 2] = Math.random();
+            }
+            
+            geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+            geometry.setAttribute('aSize', new THREE.BufferAttribute(sizes, 1));
+            geometry.setAttribute('aRandom', new THREE.BufferAttribute(randoms, 3));
+            
+            const material = new THREE.ShaderMaterial({
+                uniforms: { uTime: { value: 0 }, uPixelRatio: { value: renderer.getPixelRatio() }, uSpeedMult: { value: 1.0 } },
+                vertexShader: `
+                    attribute float aSize; attribute vec3 aRandom;
+                    varying float vAlpha;
+                    uniform float uTime; uniform float uPixelRatio; uniform float uSpeedMult;
+                    void main() {
+                        float radius = aRandom.x; float baseAngle = aRandom.y;
+                        float speed = 4.0 * uSpeedMult / pow(radius - 4.0, 0.5);
+                        float newAngle = baseAngle + uTime * speed;
+                        vec3 pos = vec3(cos(newAngle) * radius, position.y, sin(newAngle) * radius);
+                        float flash = step(0.7, sin(uTime * 15.0 * aRandom.z + baseAngle * 5.0) * 0.5 + 0.5);
+                        vAlpha = flash;
+                        vec4 mvPosition = modelViewMatrix * vec4(pos, 1.0);
+                        gl_PointSize = aSize * uPixelRatio * (100.0 / -mvPosition.z) * flash;
+                        gl_Position = projectionMatrix * mvPosition;
+                    }
+                `,
+                fragmentShader: `
+                    varying float vAlpha;
+                    void main() {
+                        if(vAlpha < 0.1) discard;
+                        float dist = length(gl_PointCoord - vec2(0.5));
+                        if (dist > 0.5) discard;
+                        gl_FragColor = vec4(vec3(1.0, 0.9, 0.7), (1.0 - dist) * vAlpha);
+                    }
+                `,
+                transparent: true, blending: THREE.AdditiveBlending, depthWrite: false
+            });
+            return new THREE.Points(geometry, material);
+        }
+        const sparks = createSparks();
+        scene.add(sparks);
+
+        // === 喷流 ===
+        const jetsGroup = new THREE.Group();
+        scene.add(jetsGroup);
+
+        function createJet(direction) {
+            const geometry = new THREE.BufferGeometry();
+            const count = 3000;
+            const positions = new Float32Array(count * 3);
+            const colors = new Float32Array(count * 3);
+            const sizes = new Float32Array(count);
+            const offsets = new Float32Array(count);
+
+            for (let i = 0; i < count; i++) {
+                const t = Math.random();
+                const spread = Math.pow(t, 2) * 3;
+                const angle = Math.random() * Math.PI * 2;
+                positions[i * 3] = Math.cos(angle) * spread;
+                positions[i * 3 + 1] = t * 60 * direction;
+                positions[i * 3 + 2] = Math.sin(angle) * spread;
+                offsets[i] = Math.random();
+                colors[i * 3] = 0.6 + t * 0.4; colors[i * 3 + 1] = 0.8 + t * 0.2; colors[i * 3 + 2] = 1.0;
+                sizes[i] = (1 - t) * 2 + 0.5;
+            }
+
+            geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+            geometry.setAttribute('aColor', new THREE.BufferAttribute(colors, 3));
+            geometry.setAttribute('aSize', new THREE.BufferAttribute(sizes, 1));
+            geometry.setAttribute('aOffset', new THREE.BufferAttribute(offsets, 1));
+
+            const material = new THREE.ShaderMaterial({
+                uniforms: { uTime: { value: 0 }, uPixelRatio: { value: renderer.getPixelRatio() } },
+                vertexShader: `
+                    attribute vec3 aColor; attribute float aSize; attribute float aOffset;
+                    varying vec3 vColor; varying float vAlpha;
+                    uniform float uTime; uniform float uPixelRatio;
+                    void main() {
+                        vColor = aColor;
+                        vec3 pos = position;
+                        pos.y += mod(uTime * 30.0 + aOffset * 60.0, 60.0) * sign(pos.y);
+                        float fade = 1.0 - abs(pos.y) / 60.0;
+                        vAlpha = fade;
+                        vec4 mvPosition = modelViewMatrix * vec4(pos, 1.0);
+                        gl_PointSize = aSize * uPixelRatio * (100.0 / -mvPosition.z);
+                        gl_Position = projectionMatrix * mvPosition;
+                    }
+                `,
+                fragmentShader: `
+                    varying vec3 vColor; varying float vAlpha;
+                    void main() {
+                        float dist = length(gl_PointCoord - vec2(0.5));
+                        if (dist > 0.5) discard;
+                        gl_FragColor = vec4(vColor, (1.0 - dist * 2.0) * vAlpha * 0.8);
+                    }
+                `,
+                transparent: true, blending: THREE.AdditiveBlending, depthWrite: false
+            });
+            return new THREE.Points(geometry, material);
+        }
+
+        jetsGroup.add(createJet(1));
+        jetsGroup.add(createJet(-1));
+
+        // === 引力透镜环 ===
+        const lensRingGeo = new THREE.TorusGeometry(5.2, 0.15, 16, 100);
+        const lensRingMat = new THREE.ShaderMaterial({
+            uniforms: { uTime: { value: 0 } },
+            vertexShader: `varying vec3 vPosition; varying vec2 vUv; void main() { vPosition = position; vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+            fragmentShader: `
+                uniform float uTime; varying vec3 vPosition; varying vec2 vUv;
+                void main() {
+                    float wave = sin(vPosition.x * 10.0 + uTime * 3.0) * 0.5 + 0.5;
+                    vec3 color = mix(vec3(1.0, 0.6, 0.2), vec3(1.0, 0.9, 0.7), wave);
+                    float pulse = sin(uTime * 2.0) * 0.2 + 0.8;
+                    float flash = step(0.8, sin(vUv.x * 50.0 - uTime * 10.0) * 0.5 + 0.5) * 0.5;
+                    gl_FragColor = vec4(color * (pulse + flash), 0.6);
+                }
+            `,
+            transparent: true, blending: THREE.AdditiveBlending, side: THREE.DoubleSide
+        });
+        const lensRing = new THREE.Mesh(lensRingGeo, lensRingMat);
+        lensRing.rotation.x = Math.PI / 2;
+        scene.add(lensRing);
+
+        // === 动画循环 (已简化) ===
+        const clock = new THREE.Clock();
+
+        function animate() {
+            requestAnimationFrame(animate);
+
+            const time = clock.getElapsedTime();
+
+            // 更新着色器
+            nebula.material.uniforms.uTime.value = time;
+            glowMaterial.uniforms.uTime.value = time;
+            accretionDisk.material.uniforms.uTime.value = time;
+            sparks.material.uniforms.uTime.value = time;
+            lensRingMat.uniforms.uTime.value = time;
+            jetsGroup.children.forEach(jet => jet.material.uniforms.uTime.value = time);
+
+            // 缓慢旋转效果
+            blackHoleGroup.rotation.y = time * 0.1;
+            nebula.rotation.y = time * 0.01;
+
+            // 更新控制器
+            controls.update();
+            composer.render();
+        }
+
+        animate();
+
+        // === 控制台逻辑 ===
+        document.getElementById('ctrl-bloom').addEventListener('input', (e) => {
+            const val = parseFloat(e.target.value);
+            bloomPass.strength = val;
+            document.getElementById('val-bloom').textContent = val.toFixed(1);
+        });
+
+        document.getElementById('ctrl-speed').addEventListener('input', (e) => {
+            const val = parseFloat(e.target.value);
+            globalSpeedMultiplier = val;
+            accretionDisk.material.uniforms.uSpeedMult.value = val;
+            sparks.material.uniforms.uSpeedMult.value = val;
+            controls.autoRotateSpeed = 0.3 * val;
+            document.getElementById('val-speed').textContent = val.toFixed(1) + 'x';
+        });
+
+        document.getElementById('ctrl-mass').addEventListener('input', (e) => {
+            const val = parseFloat(e.target.value);
+            blackHoleGroup.scale.setScalar(val);
+            document.getElementById('val-mass').textContent = val.toFixed(1) + 'x';
+        });
+
+        const ctrlJet = document.getElementById('ctrl-jet');
+        ctrlJet.addEventListener('click', (e) => {
+            const isActive = ctrlJet.classList.toggle('active');
+            jetsGroup.visible = isActive;
+        });
+
+        // === 折叠按钮 ===
+        const consoleEl = document.getElementById('console');
+        const foldBtn = document.getElementById('foldBtn');
+        foldBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            consoleEl.classList.toggle('collapsed');
+            foldBtn.textContent = consoleEl.classList.contains('collapsed') ? '▶' : '◀';
+        });
+
+        // === 响应式 ===
+        window.addEventListener('resize', () => {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            composer.setSize(window.innerWidth, window.innerHeight);
+        });
+    </script>
+</body>
+</html>

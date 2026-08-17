@@ -1,0 +1,8 @@
+<script>
+try {
+    const c = JSON.parse(localStorage.getItem('videoConfig'));
+    document.write('当前配置：<pre>' + JSON.stringify(c, null, 2) + '</pre>');
+} catch(e) {
+    document.write('没有配置或配置错误：' + e.message);
+}
+</script>

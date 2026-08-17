@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <title>视频配置</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: "Microsoft YaHei", Arial, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 20px;
+        }
+        .container {
+            max-width: 440px;
+            width: 100%;
+            background: white;
+            border-radius: 20px;
+            padding: 35px;
+            box-shadow: 0 20px 60px rgba(0,0,0,0.3);
+        }
+        h1 { color: #333; margin-bottom: 15px; text-align: center; font-size: 22px; }
+        .file-hide { display: none; }
+        .form-group { margin-bottom: 12px; }
+        label { display: block; color: #333; font-weight: 500; margin-bottom: 4px; font-size: 14px; }
+        .input-row { display: flex; gap: 8px; }
+        .input-row input { flex: 1; padding: 10px; border: 2px solid #e0e0e0; border-radius: 10px; font-size: 14px; outline: none; }
+        .input-row input:focus { border-color: #667eea; }
+        .input-row .pick-btn {
+            padding: 10px 16px; background: #f093fb; color: white; border: none; border-radius: 10px;
+            cursor: pointer; font-size: 13px; white-space: nowrap; font-weight: 600;
+        }
+        .input-row .pick-btn:hover { background: #e87ce8; }
+        .btn {
+            width: 100%; padding: 12px;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white; border: none; border-radius: 10px;
+            font-size: 15px; cursor: pointer; font-weight: 600; margin-top: 5px;
+        }
+        .btn:hover { transform: translateY(-2px); }
+        .msg {
+            padding: 10px; border-radius: 8px; margin-bottom: 12px;
+            text-align: center; display: none; font-size: 14px;
+        }
+        .msg.ok { display: block; background: #d4edda; color: #155724; }
+        .tips { margin-top: 15px; padding: 12px; background: #f8f9fa; border-radius: 8px; font-size: 13px; color: #666; line-height: 1.8; }
+        .tips strong { color: #333; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🎬 视频配置</h1>
+        <div id="msg" class="msg"></div>
+
+        <input type="file" id="filePicker1" class="file-hide" accept="video/*">
+        <input type="file" id="filePicker2" class="file-hide" accept="video/*">
+
+        <div class="form-group">
+            <label>📺 屏幕 1</label>
+            <div class="input-row">
+                <input id="screen" placeholder="例: football2.mp4">
+                <button class="pick-btn" onclick="document.getElementById('filePicker1').click()">选文件</button>
+            </div>
+        </div>
+        <div class="form-group">
+            <label>📺 屏幕 2</label>
+            <div class="input-row">
+                <input id="screen001" placeholder="例: football2.mp4">
+                <button class="pick-btn" onclick="document.getElementById('filePicker2').click()">选文件</button>
+            </div>
+        </div>
+
+        <button class="btn" onclick="save()">💾 保存</button>
+        <div class="tips">
+            <strong>使用：</strong><br>
+            ① 视频放进 <code>models/</code> 文件夹<br>
+            ② 点"选文件"按钮 → 选中视频 → 自动填入文件名<br>
+            ③ 点保存 → 刷新 3D 页面
+        </div>
+    </div>
+    <script>
+        try {
+            const c = JSON.parse(localStorage.getItem('videoConfig'));
+            if (c) { document.getElementById('screen').value = c.screen.replace('models/', ''); document.getElementById('screen001').value = c.screen001.replace('models/', ''); }
+        } catch(e) {}
+
+        document.getElementById('filePicker1').onchange = function(e) {
+            if (e.target.files[0]) document.getElementById('screen').value = e.target.files[0].name;
+        };
+        document.getElementById('filePicker2').onchange = function(e) {
+            if (e.target.files[0]) document.getElementById('screen001').value = e.target.files[0].name;
+        };
+
+        function msg(t, ok) {
+            const m = document.getElementById('msg');
+            m.className = 'msg ' + (ok ? 'ok' : '');
+            m.textContent = t;
+            setTimeout(() => m.className = 'msg', 2000);
+        }
+        function save() {
+            const s = document.getElementById('screen').value.trim();
+            const s2 = document.getElementById('screen001').value.trim();
+            if (!s || !s2) { msg('请填写两个文件名', false); return; }
+            localStorage.setItem('videoConfig', JSON.stringify({screen:'models/'+s, screen001:'models/'+s2}));
+            msg('✅ 已保存，刷新 3D 页面即可', true);
+        }
+    </script>
+</body>
+</html>
